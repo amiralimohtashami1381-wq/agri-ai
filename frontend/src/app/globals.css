@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 body {
+  font-family: "Vazirmatn", Tahoma, system-ui, -apple-system, sans-serif;
   background-color: #f8fafc;
   color: #0f172a;
 }
