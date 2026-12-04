@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bgGlow3" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#134e3a" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#0D1F17" stop-opacity="1"/>
+    </radialGradient>
+    <linearGradient id="leafGrad3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#86efac"/>
+      <stop offset="50%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#065f46"/>
+    </linearGradient>
+    <radialGradient id="lensGrad" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="70%" stop-color="#38bdf8" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0.3"/>
+    </radialGradient>
+    <filter id="glow3" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="7" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="512" height="512" fill="url(#bgGlow3)"/>
+  <!-- Vibrant Leaf -->
+  <path d="M132 356 C126 218 228 122 368 128 C374 268 278 368 132 356 Z" fill="url(#leafGrad3)" stroke="#bbf7d0" stroke-width="3" stroke-opacity="0.65"/>
+  <path d="M132 356 Q236 254 344 150" stroke="#dcfce7" stroke-width="5" fill="none" stroke-linecap="round" opacity="0.8"/>
+  <!-- Magnifying Glass -->
+  <line x1="316" y1="316" x2="392" y2="392" stroke="#94a3b8" stroke-width="24" stroke-linecap="round"/>
+  <line x1="316" y1="316" x2="392" y2="392" stroke="#e2e8f0" stroke-width="10" stroke-linecap="round" opacity="0.7"/>
+  <circle cx="262" cy="262" r="82" fill="url(#lensGrad)" stroke="#7dd3fc" stroke-width="10"/>
+  <!-- AI Detection Reticle -->
+  <g filter="url(#glow3)" stroke="#fbbf24" stroke-width="4" fill="none" stroke-linecap="round">
+    <circle cx="262" cy="262" r="28" stroke-dasharray="10 8"/>
+    <circle cx="262" cy="262" r="7" fill="#fbbf24"/>
+  </g>
+</svg>
