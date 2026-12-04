@@ -31,7 +31,9 @@ declare global {
   }
 }
 
-const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
+const GOOGLE_CLIENT_ID =
+  process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
+  "616222933684-r27m8gvm38t5hv1ajbpg04ere7cctqvj.apps.googleusercontent.com";
 
 export default function HomePage() {
   const [user, setUser] = useState<AuthUser | null>(null);

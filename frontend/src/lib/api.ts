@@ -3,6 +3,12 @@ export function getApiBase(): string {
     return process.env.NEXT_PUBLIC_API_URL;
   }
   if (typeof window !== "undefined") {
+    const isNative = Boolean(
+      (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+    );
+    if (isNative) {
+      return "http://10.1.19.2:8000";
+    }
     return `http://${window.location.hostname}:8000`;
   }
   return "http://localhost:8000";
