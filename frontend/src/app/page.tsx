@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { App as CapApp } from "@capacitor/app";
+import { Browser } from "@capacitor/browser";
 import { AlertCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { AgriLogoIcon } from "@/components/AppIcons";
 import { ChatBox } from "@/components/ChatBox";
-import { AuthUser, getStoredUser, googleLogin } from "@/lib/api";
+import { AuthUser, getApiBase, getStoredUser, googleLogin, setStoredUser } from "@/lib/api";
 
 declare global {
   interface Window {
@@ -38,6 +41,7 @@ const GOOGLE_CLIENT_ID =
 export default function HomePage() {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [isNativeAndroid, setIsNativeAndroid] = useState(false);
 
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
@@ -45,14 +49,52 @@ export default function HomePage() {
 
   useEffect(() => {
     setMounted(true);
+    setIsNativeAndroid(Capacitor.isNativePlatform());
     const sync = () => setUser(getStoredUser());
     sync();
     window.addEventListener("agri-auth-changed", sync);
     return () => window.removeEventListener("agri-auth-changed", sync);
   }, []);
 
+  // Listen for Deep Link callback (com.agriai.app://auth?...) inside Android app
   useEffect(() => {
-    if (!mounted || user || !GOOGLE_CLIENT_ID) return;
+    if (!mounted || !Capacitor.isNativePlatform()) return;
+
+    const listenerPromise = CapApp.addListener("appUrlOpen", async ({ url }) => {
+      if (!url.startsWith("com.agriai.app://auth")) return;
+      try {
+        const parsed = new URL(url);
+        const userId = Number(parsed.searchParams.get("user_id") || "0");
+        const email = parsed.searchParams.get("email") || "";
+        const fullName = parsed.searchParams.get("full_name") || "کاربر گوگل";
+        const avatarUrl = parsed.searchParams.get("avatar_url") || null;
+
+        if (userId && email) {
+          const loggedUser: AuthUser = {
+            user_id: userId,
+            email,
+            full_name: fullName,
+            avatar_url: avatarUrl,
+          };
+          setStoredUser(loggedUser);
+          setUser(loggedUser);
+        }
+      } catch {
+        setLoginError("خطا در دریافت اطلاعات ورود از گوگل");
+      } finally {
+        setLoginLoading(false);
+        await Browser.close().catch(() => {});
+      }
+    });
+
+    return () => {
+      listenerPromise.then((handle) => handle.remove()).catch(() => {});
+    };
+  }, [mounted]);
+
+  // Desktop Web Google Identity Services button
+  useEffect(() => {
+    if (!mounted || user || !GOOGLE_CLIENT_ID || isNativeAndroid) return;
 
     const initGoogle = () => {
       if (!window.google?.accounts?.id || !googleBtnRef.current) return false;
@@ -92,7 +134,30 @@ export default function HomePage() {
       }, 300);
       return () => clearInterval(timer);
     }
-  }, [mounted, user]);
+  }, [mounted, user, isNativeAndroid]);
+
+  const handleAndroidInAppGoogleLogin = async () => {
+    setLoginLoading(true);
+    setLoginError(null);
+    const redirectUri = `${getApiBase()}/api/auth/google/callback`;
+    const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    const params = new URLSearchParams({
+      client_id: GOOGLE_CLIENT_ID,
+      redirect_uri: redirectUri,
+      response_type: "id_token",
+      response_mode: "form_post",
+      scope: "openid email profile",
+      nonce,
+      prompt: "select_account",
+    });
+    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    try {
+      await Browser.open({ url: authUrl, presentationStyle: "popover" });
+    } catch {
+      setLoginError("خطا در باز کردن پنجره ورود گوگل");
+      setLoginLoading(false);
+    }
+  };
 
   if (!mounted) return null;
 
@@ -119,7 +184,16 @@ export default function HomePage() {
               <span>برای شروع، وارد حساب ایمیل گوگل خود شوید</span>
             </div>
 
-            {GOOGLE_CLIENT_ID ? (
+            {isNativeAndroid ? (
+              <button
+                type="button"
+                onClick={handleAndroidInAppGoogleLogin}
+                disabled={loginLoading}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-sm font-bold text-white shadow-md transition hover:bg-blue-700 active:scale-[0.99] disabled:opacity-60"
+              >
+                <span>{loginLoading ? "در حال اتصال به گوگل..." : "ورود با حساب گوگل"}</span>
+              </button>
+            ) : GOOGLE_CLIENT_ID ? (
               <div className="flex flex-col items-center gap-3">
                 <div ref={googleBtnRef} className="flex justify-center" />
                 {loginLoading && (
