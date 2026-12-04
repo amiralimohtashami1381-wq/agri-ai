@@ -7,7 +7,7 @@ export function getApiBase(): string {
       (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
     );
     if (isNative) {
-      return "http://10.1.19.2:8000";
+      return "https://1696afebe15df6.app.lhr.life";
     }
     return `http://${window.location.hostname}:8000`;
   }
