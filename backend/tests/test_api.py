@@ -84,17 +84,33 @@ def test_my_plants_and_watering_reminder():
         assert deleted.json()["status"] == "deleted"
 
 
-def test_google_auth_and_github_kb():
+def test_google_auth_and_github_kb(monkeypatch):
+    from app.config import get_settings
+    from app.routers import auth as auth_router
+
+    monkeypatch.setattr(get_settings(), "google_client_id", "test-client-id.apps.googleusercontent.com")
+    monkeypatch.setattr(
+        auth_router.id_token,
+        "verify_oauth2_token",
+        lambda token, req, aud: {
+            "email": "user@gmail.com",
+            "email_verified": True,
+            "name": "کاربر گوگل",
+            "sub": "google-sub-123",
+            "picture": "https://example.com/avatar.png",
+        }
+        if token == "valid-google-jwt"
+        else (_ for _ in ()).throw(ValueError("Invalid token")),
+    )
+
     with TestClient(app) as client:
-        login = client.post(
-            "/api/auth/google",
-            json={
-                "email": "user@gmail.com",
-                "full_name": "کاربر تست",
-            },
-        )
+        bad_login = client.post("/api/auth/google", json={"id_token": "bad-token"})
+        assert bad_login.status_code == 401
+
+        login = client.post("/api/auth/google", json={"id_token": "valid-google-jwt"})
         assert login.status_code == 200
         assert login.json()["email"] == "user@gmail.com"
+        assert login.json()["full_name"] == "کاربر گوگل"
 
         kb = client.get("/api/plants/github-kb")
         assert kb.status_code == 200
@@ -130,3 +146,33 @@ def test_question_intent_propagation():
         assert body["result"]["plant_name"] == "سانسوریا"
         assert "تکثیر" in body["result"]["primary_diagnosis"]
         assert body["result"]["confidence_percent"] >= 90
+
+
+def test_unknown_question_apology_and_disease_photo_request():
+    with TestClient(app) as client:
+        unknown = client.post(
+            "/api/diagnose",
+            data={"symptoms_text": "قیمت ارز دیجیتال چقدر است؟"},
+        )
+        assert unknown.status_code == 200
+        u_res = unknown.json()["result"]
+        assert u_res["confidence_percent"] == 0
+        assert "پوزش" in u_res["probable_cause"]
+        assert "آپدیت" in u_res["probable_cause"]
+
+        disease_no_img = client.post(
+            "/api/diagnose",
+            data={"symptoms_text": "برگ پتوس من لکه قهوه‌ای دارد"},
+        )
+        assert disease_no_img.status_code == 200
+        d_res = disease_no_img.json()["result"]
+        assert any("عکس" in q for q in d_res["follow_up_questions"])
+
+
+def test_conversational_chat_greeting():
+    with TestClient(app) as client:
+        res = client.post("/api/diagnose", data={"symptoms_text": "سلام خوبی؟"})
+        assert res.status_code == 200
+        body = res.json()["result"]
+        assert body["is_conversational"] is True
+        assert "سلام" in body["conversational_reply"]

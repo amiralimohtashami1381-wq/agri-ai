@@ -13,8 +13,14 @@ class DiagnosisRequestContext(BaseModel):
 
 
 class DiagnosisStructuredResult(BaseModel):
-    """Standard 5-part AGRI AI output schema."""
+    """Standard 5-part AGRI AI output schema (plus conversational chat support)."""
 
+    is_conversational: bool = Field(
+        default=False, description="آیا پیام کاربر گفت‌وگوی روزمره است؟"
+    )
+    conversational_reply: str | None = Field(
+        default=None, description="پاسخ محاوره‌ای و دوستانه در صورت گفت‌وگوی عادی"
+    )
     plant_name: str = Field(description="نام گیاه شناسایی‌شده")
     primary_diagnosis: str = Field(description="تشخیص اصلی عارضه یا آفت/بیماری")
     confidence_percent: int = Field(ge=0, le=100, description="درصد اطمینان تشخیص اصلی (۰ تا ۱۰۰)")

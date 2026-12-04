@@ -8,9 +8,10 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.models.plant import PlantSpecies
+from app.models.plant import PlantSpecies, SubstrateNutrition
 from app.models.user import DiagnosisRecord, Reminder, User, UserPlant
 from app.schemas.plants import DiagnosisHistoryOut, PlantSpeciesOut, UserPlantCreate, UserPlantOut
+from app.services.github_kb import get_live_knowledge_base
 from app.services.reminders import calculate_watering_interval, next_due_date
 
 router = APIRouter(prefix="/api/plants", tags=["plants"])
@@ -128,22 +129,62 @@ def delete_my_plant(plant_id: int, db: Session = Depends(get_db)):
     return {"status": "deleted", "id": plant_id}
 
 
-@router.get("/github-kb")
-def get_github_knowledge_base():
-    """Fetch the plant & disorder knowledge base from GitHub Raw URL (if configured) or local github-data."""
-    settings = get_settings()
-    if settings.github_kb_url:
-        try:
-            resp = httpx.get(settings.github_kb_url, timeout=10.0)
-            resp.raise_for_status()
-            return {"source": "github_remote", "data": resp.json()}
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"خطا در دریافت داده از گیت‌هاب: {exc}") from exc
+def sync_github_plants_to_db(db: Session, refresh: bool = False) -> tuple[dict, str]:
+    """Fetch knowledge-base.json (using 5-min TTL cache unless refresh=True) and sync plants into SQLite."""
+    data, source = get_live_knowledge_base(force_refresh=refresh)
+    if data.get("plants"):
+        for item in data["plants"]:
+            name = item.get("persian_name")
+            if not name:
+                continue
+            existing = db.query(PlantSpecies).filter(PlantSpecies.persian_name == name).first()
+            if not existing:
+                plant = PlantSpecies(
+                    persian_name=name,
+                    scientific_name=item.get("scientific_name", ""),
+                    market_aliases=item.get("market_aliases", ""),
+                    category=item.get("category", "مقاوم و کم‌نیاز"),
+                    light_requirement=item.get("light_requirement", ""),
+                    temperature_range=item.get("temperature_range", ""),
+                    humidity_requirement=item.get("humidity_requirement", ""),
+                    watering_interval_summer_days=item.get("watering_interval_summer_days", 7),
+                    watering_interval_winter_days=item.get("watering_interval_winter_days", 14),
+                    toxic_to_pets=bool(item.get("toxic_to_pets", False)),
+                    propagation_method=item.get("propagation_method", ""),
+                    repotting_guide=item.get("repotting_guide", ""),
+                    pruning_guide=item.get("pruning_guide", ""),
+                    common_pests_diseases=item.get("common_pests_diseases", ""),
+                    notes=item.get("notes", ""),
+                )
+                db.add(plant)
+                db.flush()
+                db.add(
+                    SubstrateNutrition(
+                        plant_id=plant.id,
+                        soil_mix=item.get("soil_mix", ""),
+                        ph_range=item.get("ph_range", "۶.۰ تا ۷.۰"),
+                        fertilizer_type=item.get("fertilizer_type", ""),
+                        fertilizer_schedule_growth=item.get("fertilizer_schedule_growth", ""),
+                        fertilizer_schedule_dormant=item.get("fertilizer_schedule_dormant", ""),
+                    )
+                )
+            else:
+                existing.propagation_method = item.get("propagation_method", existing.propagation_method)
+                existing.repotting_guide = item.get("repotting_guide", existing.repotting_guide)
+                existing.pruning_guide = item.get("pruning_guide", existing.pruning_guide)
+                existing.common_pests_diseases = item.get("common_pests_diseases", existing.common_pests_diseases)
+                existing.notes = item.get("notes", existing.notes)
+        db.commit()
+    return data, source
 
-    local_kb = Path(__file__).resolve().parents[3] / "github-data" / "knowledge-base.json"
-    if local_kb.exists():
-        return {"source": "github_data_local", "data": json.loads(local_kb.read_text(encoding="utf-8"))}
-    raise HTTPException(status_code=404, detail="فایل پایگاه دانش گیت‌هاب یافت نشد.")
+
+@router.get("/github-kb")
+def get_github_knowledge_base(refresh: bool = Query(default=False), db: Session = Depends(get_db)):
+    """Fetch and automatically sync the plant & disorder knowledge base."""
+    data, source = sync_github_plants_to_db(db, refresh=refresh)
+    if not data.get("plants"):
+        raise HTTPException(status_code=404, detail="پایگاه دانش یافت نشد.")
+    return {"source": source, "data": data}
 
 
 @router.post("/my/{plant_id}/water", response_model=UserPlantOut)
@@ -188,19 +229,59 @@ def delete_my_plant(plant_id: int, db: Session = Depends(get_db)):
     return {"status": "deleted", "id": plant_id}
 
 
-@router.get("/github-kb")
-def get_github_knowledge_base():
-    """Fetch the plant & disorder knowledge base from GitHub Raw URL (if configured) or local github-data."""
-    settings = get_settings()
-    if settings.github_kb_url:
-        try:
-            resp = httpx.get(settings.github_kb_url, timeout=10.0)
-            resp.raise_for_status()
-            return {"source": "github_remote", "data": resp.json()}
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"خطا در دریافت داده از گیت‌هاب: {exc}") from exc
+def sync_github_plants_to_db(db: Session, refresh: bool = False) -> tuple[dict, str]:
+    """Fetch knowledge-base.json (using 5-min TTL cache unless refresh=True) and sync plants into SQLite."""
+    data, source = get_live_knowledge_base(force_refresh=refresh)
+    if data.get("plants"):
+        for item in data["plants"]:
+            name = item.get("persian_name")
+            if not name:
+                continue
+            existing = db.query(PlantSpecies).filter(PlantSpecies.persian_name == name).first()
+            if not existing:
+                plant = PlantSpecies(
+                    persian_name=name,
+                    scientific_name=item.get("scientific_name", ""),
+                    market_aliases=item.get("market_aliases", ""),
+                    category=item.get("category", "مقاوم و کم‌نیاز"),
+                    light_requirement=item.get("light_requirement", ""),
+                    temperature_range=item.get("temperature_range", ""),
+                    humidity_requirement=item.get("humidity_requirement", ""),
+                    watering_interval_summer_days=item.get("watering_interval_summer_days", 7),
+                    watering_interval_winter_days=item.get("watering_interval_winter_days", 14),
+                    toxic_to_pets=bool(item.get("toxic_to_pets", False)),
+                    propagation_method=item.get("propagation_method", ""),
+                    repotting_guide=item.get("repotting_guide", ""),
+                    pruning_guide=item.get("pruning_guide", ""),
+                    common_pests_diseases=item.get("common_pests_diseases", ""),
+                    notes=item.get("notes", ""),
+                )
+                db.add(plant)
+                db.flush()
+                db.add(
+                    SubstrateNutrition(
+                        plant_id=plant.id,
+                        soil_mix=item.get("soil_mix", ""),
+                        ph_range=item.get("ph_range", "۶.۰ تا ۷.۰"),
+                        fertilizer_type=item.get("fertilizer_type", ""),
+                        fertilizer_schedule_growth=item.get("fertilizer_schedule_growth", ""),
+                        fertilizer_schedule_dormant=item.get("fertilizer_schedule_dormant", ""),
+                    )
+                )
+            else:
+                existing.propagation_method = item.get("propagation_method", existing.propagation_method)
+                existing.repotting_guide = item.get("repotting_guide", existing.repotting_guide)
+                existing.pruning_guide = item.get("pruning_guide", existing.pruning_guide)
+                existing.common_pests_diseases = item.get("common_pests_diseases", existing.common_pests_diseases)
+                existing.notes = item.get("notes", existing.notes)
+        db.commit()
+    return data, source
 
-    local_kb = Path(__file__).resolve().parents[3] / "github-data" / "knowledge-base.json"
-    if local_kb.exists():
-        return {"source": "github_data_local", "data": json.loads(local_kb.read_text(encoding="utf-8"))}
-    raise HTTPException(status_code=404, detail="فایل پایگاه دانش گیت‌هاب یافت نشد.")
+
+@router.get("/github-kb")
+def get_github_knowledge_base(refresh: bool = Query(default=False), db: Session = Depends(get_db)):
+    """Fetch and automatically sync the plant & disorder knowledge base."""
+    data, source = sync_github_plants_to_db(db, refresh=refresh)
+    if not data.get("plants"):
+        raise HTTPException(status_code=404, detail="پایگاه دانش یافت نشد.")
+    return {"source": source, "data": data}

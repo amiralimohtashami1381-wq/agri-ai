@@ -38,10 +38,19 @@ def _build_user_prompt(ctx: DiagnosisRequestContext, rag: RagContext) -> str:
 
 
 def detect_question_intent(text: str, has_image: bool) -> str:
-    """Classify user query into propagation, repotting, pruning, fertilizer, care, or diagnosis."""
+    """Classify user query into conversational chat, propagation, repotting, pruning, fertilizer, care, or diagnosis."""
     if has_image:
         return "diagnosis"
     t = text.strip()
+    if any(k in t for k in ("سلام", "درود", "صبح بخیر", "عصر بخیر", "شب بخیر", "خوبی", "چطوری", "احوال")):
+        if len(t.split()) <= 6 and not any(
+            p in t for p in ("زرد", "بیمار", "تکثیر", "کود", "خاک", "آفت", "خشک", "پوسید")
+        ):
+            return "greeting"
+    if any(k in t for k in ("ممنون", "مرسی", "سپاس", "دستت درد نکنه", "متشکر")) and len(t.split()) <= 6:
+        return "thanks"
+    if any(k in t for k in ("چه کار", "چه کمکی", "چه گیاه", "قابلیت", "اسمت چیه", "کی هستی")):
+        return "about_bot"
     if any(k in t for k in ("تکثیر", "قلمه", "پاجوش", "ریشه دار", "ریشه‌دار", "تقسیم بوته", "جوانه")):
         return "propagation"
     if any(k in t for k in ("تعویض گلدان", "عوض کردن گلدان", "سایز گلدان", "ترکیب خاک", "خاک مناسب")):
@@ -71,6 +80,65 @@ def _rag_fallback_diagnosis(
         else (ctx.plant_hint or "گیاه آپارتمانی (نیازمند مشخص کردن نام گیاه)")
     )
     intent = detect_question_intent(ctx.symptoms_text, has_image)
+
+    if intent == "greeting":
+        return DiagnosisStructuredResult(
+            is_conversational=True,
+            conversational_reply="سلام! خیلی خوش آمدید 🌱 من حال و هوای گیاهی دارم و آماده کمک به شما هستم. هر سوالی درباره نگهداری، آبیاری، تکثیر، خاک یا سلامت گیاهانتان دارید بپرسید.",
+            plant_name="گفت‌وگوی عمومی",
+            primary_diagnosis="خوش‌آمدگویی",
+            confidence_percent=100,
+            probable_cause="",
+            immediate_actions=[],
+            care_and_prevention="",
+            follow_up_questions=[],
+        )
+
+    if intent == "thanks":
+        return DiagnosisStructuredResult(
+            is_conversational=True,
+            conversational_reply="خواهش می‌کنم! خوشحال شدم که تونستم کمکتون کنم 🌿 هر زمان دیگه هم سوالی داشتید در خدمتم.",
+            plant_name="گفت‌وگوی عمومی",
+            primary_diagnosis="پاسخ محاوره‌ای",
+            confidence_percent=100,
+            probable_cause="",
+            immediate_actions=[],
+            care_and_prevention="",
+            follow_up_questions=[],
+        )
+
+    if intent == "about_bot":
+        return DiagnosisStructuredResult(
+            is_conversational=True,
+            conversational_reply="من دستیار هوشمند AGRI AI هستم. می‌تونم درباره ۲۵ گیاه آپارتمانی محبوب (نور، آبیاری، خاک، کوددهی، تکثیر، هرس و تعویض گلدان) راهنماییتون کنم و با بررسی عکس برگ یا گیاه، بیماری‌ها و آفات رو تشخیص بدم.",
+            plant_name="گفت‌وگوی عمومی",
+            primary_diagnosis="معرفی دستیار",
+            confidence_percent=100,
+            probable_cause="",
+            immediate_actions=[],
+            care_and_prevention="",
+            follow_up_questions=[],
+        )
+
+    # If neither a known plant nor any known disorder/symptom matched and no image was sent -> polite apology
+    if not plant and not rag.has_disorder_match and not has_image:
+        return DiagnosisStructuredResult(
+            plant_name=ctx.plant_hint or "نامشخص",
+            primary_diagnosis="مورد در پایگاه دانش فعلی یافت نشد",
+            confidence_percent=0,
+            alternative_diagnosis=None,
+            needs_expert_referral=False,
+            probable_cause="پوزش می‌طلبم؛ پاسخ دقیق برای این سوال در حال حاضر در دسترس نیست و در آپدیت‌های بعدی این قابلیت‌ها به برنامه افزوده می‌شود.",
+            immediate_actions=[
+                "می‌توانید نام یکی از ۲۵ گیاه موجود در بخش دانشنامه را در سوال خود ذکر کنید.",
+                "اگر سوال شما درباره بیماری یا آفت گیاه است، یک عکس واضح از برگ یا کل گیاه ارسال کنید.",
+            ],
+            care_and_prevention="برای مشاهده فهرست گیاهان پشتیبانی‌شده در نسخه فعلی، به تب دانشنامه مراجعه کنید.",
+            follow_up_questions=[
+                "نام دقیق گیاه شما چیست؟",
+                "آیا می‌توانید یک عکس از برگ یا ساقه گیاه ارسال کنید؟",
+            ],
+        )
 
     if plant and intent == "propagation":
         return DiagnosisStructuredResult(
@@ -193,9 +261,11 @@ def _rag_fallback_diagnosis(
         )
 
     questions = []
+    if not has_image and intent == "diagnosis":
+        questions.append("لطفاً برای تشخیص دقیق‌تر بیماری یا آفت، یک عکس واضح از برگ یا بخش آسیب‌دیده گیاه ارسال کنید.")
     if not ctx.watering_info:
         questions.append("آخرین بار چه زمانی آبیاری کرده‌اید و آیا سطح خاک اکنون مرطوب است؟")
-    if not ctx.light_info:
+    if not ctx.light_info and len(questions) < 3:
         questions.append("فاصله گیاه تا پنجره و جهت نور (شمالی/جنوبی/شرقی/غربی) چیست؟")
     if not ctx.recent_changes and len(questions) < 3:
         questions.append("آیا در یک ماه اخیر تعویض گلدان، جابه‌جایی یا کوددهی داشته‌اید؟")

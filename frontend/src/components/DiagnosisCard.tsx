@@ -11,7 +11,7 @@ export function DiagnosisCard({
   data: DiagnosisResponse;
   onSelectQuestion?: (question: string) => void;
 }) {
-  const { result, rag_sources, mode, record_id } = data;
+  const { result, mode, record_id } = data;
   const [feedbackSent, setFeedbackSent] = useState<boolean | null>(null);
 
   const handleFeedback = async (helpful: boolean) => {
@@ -28,11 +28,9 @@ export function DiagnosisCard({
             <span>گیاه: {result.plant_name}</span>
             <span>•</span>
             <span>
-              {mode === "gemini_vision_user_key"
-                ? "تحلیل آنلاین با توکن شخصی شما"
-                : mode === "gemini_vision"
-                ? "تحلیل چندوجهی Gemini"
-                : "پایگاه دانش محلی RAG"}
+              {mode === "gemini_vision_user_key" || mode === "gemini_vision"
+                ? "تحلیل تصویری هوشمند"
+                : "تحلیل هوشمند AGRI AI"}
             </span>
           </div>
           <h2 className="mt-1 text-xl font-bold text-slate-900">{result.primary_diagnosis}</h2>
@@ -104,8 +102,7 @@ export function DiagnosisCard({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
-        <div>منابع بازیابی‌شده: {rag_sources.join(" | ") || "اصول عمومی"}</div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
         <div className="flex items-center gap-2">
           <span>آیا این تشخیص مفید بود؟</span>
           <button

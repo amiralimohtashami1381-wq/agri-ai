@@ -9,6 +9,8 @@ export function getApiBase(): string {
 }
 
 export interface DiagnosisStructuredResult {
+  is_conversational?: boolean;
+  conversational_reply?: string | null;
   plant_name: string;
   primary_diagnosis: string;
   confidence_percent: number;
@@ -67,6 +69,7 @@ export interface Reminder {
 
 export interface UserPlant {
   id: number;
+  species_id: number | null;
   nickname: string;
   pot_material: string;
   light_direction: string;
@@ -115,15 +118,11 @@ export function setStoredUser(user: AuthUser | null): void {
   window.dispatchEvent(new Event("agri-auth-changed"));
 }
 
-export async function googleLogin(payload: {
-  id_token?: string;
-  email?: string;
-  full_name?: string;
-}): Promise<AuthUser> {
+export async function googleLogin(idToken: string): Promise<AuthUser> {
   const res = await fetch(`${getApiBase()}/api/auth/google`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ id_token: idToken }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -163,12 +162,15 @@ export async function fetchCatalog(q = ""): Promise<PlantSpecies[]> {
   return res.json();
 }
 
-export async function fetchGithubKnowledgeStatus(): Promise<{ source: string; plantsCount: number }> {
-  const res = await fetch(`${getApiBase()}/api/plants/github-kb`);
+export async function fetchGithubKnowledgeStatus(
+  refresh = false
+): Promise<{ source: string; plantsCount: number; version?: string }> {
+  const res = await fetch(`${getApiBase()}/api/plants/github-kb?refresh=${refresh}`);
   if (!res.ok) throw new Error("خطا در دریافت پایگاه دانش گیت‌هاب");
   const json = await res.json();
   return {
     source: json.source,
+    version: "1.0.0",
     plantsCount: Array.isArray(json.data?.plants) ? json.data.plants.length : 0,
   };
 }

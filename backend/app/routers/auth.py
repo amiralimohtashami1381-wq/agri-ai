@@ -11,20 +11,8 @@ from app.models.user import User
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-class OtpRequest(BaseModel):
-    phone: str
-
-
-class OtpVerify(BaseModel):
-    phone: str
-    code: str
-    city: str = "تهران"
-
-
 class GoogleLoginPayload(BaseModel):
-    id_token: str | None = None
-    email: str | None = None
-    full_name: str = "کاربر گوگل"
+    id_token: str
 
 
 class ProfileUpdatePayload(BaseModel):
@@ -34,31 +22,34 @@ class ProfileUpdatePayload(BaseModel):
 
 @router.post("/google")
 def google_login(payload: GoogleLoginPayload, db: Session = Depends(get_db)):
-    """Sign in or register using a Google account (ID token in prod, or email in dev)."""
+    """Verify a real Google OAuth ID token and sign in or register the user."""
     settings = get_settings()
-    email = payload.email
-    full_name = payload.full_name
-    google_sub: str | None = None
-    avatar_url: str | None = None
+    if not settings.google_client_id:
+        raise HTTPException(
+            status_code=503,
+            detail="شناسه GOOGLE_CLIENT_ID در تنظیمات سرور ثبت نشده است.",
+        )
 
-    if payload.id_token and settings.google_client_id:
-        try:
-            idinfo = id_token.verify_oauth2_token(
-                payload.id_token,
-                google_requests.Request(),
-                settings.google_client_id,
-            )
-            email = idinfo.get("email")
-            full_name = idinfo.get("name") or full_name
-            google_sub = idinfo.get("sub")
-            avatar_url = idinfo.get("picture")
-        except Exception as exc:
-            raise HTTPException(status_code=401, detail=f"توکن گوگل نامعتبر است: {exc}") from exc
+    try:
+        idinfo = id_token.verify_oauth2_token(
+            payload.id_token,
+            google_requests.Request(),
+            settings.google_client_id,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail=f"توکن گوگل نامعتبر است: {exc}") from exc
 
-    if not email or "@" not in email:
-        raise HTTPException(status_code=400, detail="ایمیل گوگل معتبر الزامی است.")
+    if not idinfo.get("email_verified"):
+        raise HTTPException(status_code=401, detail="ایمیل حساب گوگل تایید نشده است.")
 
-    email = email.strip().lower()
+    email = (idinfo.get("email") or "").strip().lower()
+    if not email:
+        raise HTTPException(status_code=400, detail="ایمیل در حساب گوگل یافت نشد.")
+
+    full_name = idinfo.get("name") or email.split("@")[0]
+    google_sub = idinfo.get("sub")
+    avatar_url = idinfo.get("picture")
+
     user = db.query(User).filter(User.email == email).first()
     if not user:
         user = User(
@@ -68,8 +59,13 @@ def google_login(payload: GoogleLoginPayload, db: Session = Depends(get_db)):
             full_name=full_name,
         )
         db.add(user)
-        db.commit()
-        db.refresh(user)
+    else:
+        user.google_sub = google_sub or user.google_sub
+        user.avatar_url = avatar_url or user.avatar_url
+        user.full_name = full_name or user.full_name
+
+    db.commit()
+    db.refresh(user)
 
     return {
         "user_id": user.id,
@@ -93,35 +89,4 @@ def update_profile(payload: ProfileUpdatePayload, db: Session = Depends(get_db))
         "user_id": user.id,
         "email": user.email,
         "full_name": user.full_name,
-    }
-
-
-@router.post("/request-otp")
-def request_otp(payload: OtpRequest):
-    """Mock OTP sender for development; always accepts code 1234."""
-    return {
-        "status": "sent",
-        "phone": payload.phone,
-        "dev_hint": "کد تایید آزمایشی: 1234",
-    }
-
-
-@router.post("/verify-otp")
-def verify_otp(payload: OtpVerify, db: Session = Depends(get_db)):
-    """Verify OTP and return or create the user profile."""
-    if payload.code != "1234":
-        raise HTTPException(status_code=400, detail="کد تایید نامعتبر است.")
-
-    user = db.query(User).filter(User.phone == payload.phone).first()
-    if not user:
-        user = User(phone=payload.phone, city=payload.city)
-        db.add(user)
-        db.commit()
-        db.refresh(user)
-
-    return {
-        "user_id": user.id,
-        "phone": user.phone,
-        "full_name": user.full_name,
-        "city": user.city,
     }

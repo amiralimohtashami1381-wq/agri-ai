@@ -47,6 +47,7 @@ async def lifespan(app: FastAPI):
     db = SessionLocal()
     try:
         seed_database(db)
+        plants.sync_github_plants_to_db(db, refresh=False)
     finally:
         db.close()
     yield
