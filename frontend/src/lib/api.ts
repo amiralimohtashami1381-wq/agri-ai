@@ -94,27 +94,24 @@ export interface DiagnosisHistoryItem {
   created_at: string;
 }
 
-export interface AuthUser {
-  user_id: number;
-  email: string;
+export interface UserProfile {
   full_name: string;
-  avatar_url?: string | null;
 }
 
 const USER_PROFILE_STORAGE = "agri_ai_user_profile";
 
-export function getStoredUser(): AuthUser | null {
+export function getStoredUser(): UserProfile | null {
   if (typeof window === "undefined") return null;
   const raw = localStorage.getItem(USER_PROFILE_STORAGE);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as AuthUser;
+    return JSON.parse(raw) as UserProfile;
   } catch {
     return null;
   }
 }
 
-export function setStoredUser(user: AuthUser | null): void {
+export function setStoredUser(user: UserProfile | null): void {
   if (typeof window === "undefined") return;
   if (user) {
     localStorage.setItem(USER_PROFILE_STORAGE, JSON.stringify(user));
@@ -122,21 +119,6 @@ export function setStoredUser(user: AuthUser | null): void {
     localStorage.removeItem(USER_PROFILE_STORAGE);
   }
   window.dispatchEvent(new Event("agri-auth-changed"));
-}
-
-export async function googleLogin(idToken: string): Promise<AuthUser> {
-  const res = await fetch(`${getApiBase()}/api/auth/google`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id_token: idToken }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || "خطا در ورود با ایمیل گوگل");
-  }
-  const data = (await res.json()) as AuthUser;
-  setStoredUser(data);
-  return data;
 }
 
 export async function diagnosePlant(formData: FormData): Promise<DiagnosisResponse> {

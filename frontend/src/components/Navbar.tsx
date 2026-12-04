@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AuthUser, getStoredUser } from "@/lib/api";
+import { getStoredUser, UserProfile } from "@/lib/api";
 import {
   AgriLogoIcon,
   ChatBotIcon,
@@ -19,7 +19,7 @@ const TABS = [
 
 export function Navbar() {
   const pathname = usePathname();
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
 
   useEffect(() => {
     const sync = () => setUser(getStoredUser());

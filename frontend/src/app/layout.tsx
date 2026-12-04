@@ -1,5 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Script from "next/script";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
 
@@ -36,7 +35,6 @@ export default function RootLayout({
         />
       </head>
       <body className="min-h-screen bg-slate-50 pb-20 font-sans md:pb-6">
-        <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" />
         <Navbar />
         <main className="mx-auto max-w-5xl px-3 py-4 md:px-4 md:py-6">{children}</main>
       </body>

@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Droplets,
   FlaskConical,
-  LogOut,
   MessageCircle,
   Plus,
   Send,
@@ -18,7 +17,6 @@ import {
 import { PermissionModal } from "@/components/PermissionModal";
 import {
   addMyPlant,
-  AuthUser,
   deleteMyPlant,
   fetchCatalog,
   fetchGithubKnowledgeStatus,
@@ -27,6 +25,7 @@ import {
   PlantSpecies,
   setStoredUser,
   UserPlant,
+  UserProfile,
   waterPlant,
 } from "@/lib/api";
 
@@ -38,7 +37,8 @@ function getDueBadge(nextDueAt: string) {
 }
 
 export default function ProfilePage() {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [nameInput, setNameInput] = useState("");
   const [pots, setPots] = useState<UserPlant[]>([]);
   const [catalog, setCatalog] = useState<PlantSpecies[]>([]);
 
@@ -58,7 +58,9 @@ export default function ProfilePage() {
   };
 
   useEffect(() => {
-    setUser(getStoredUser());
+    const stored = getStoredUser();
+    setUser(stored);
+    if (stored?.full_name) setNameInput(stored.full_name);
     fetchGithubKnowledgeStatus(true)
       .then((status) => {
         setKbStatus(status);
@@ -108,9 +110,13 @@ export default function ProfilePage() {
     }
   };
 
-  const handleLogout = () => {
-    setStoredUser(null);
-    window.location.href = "/";
+  const handleSaveName = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameInput.trim()) return;
+    const updated = { full_name: nameInput.trim() };
+    setStoredUser(updated);
+    setUser(updated);
+    setNotice("نام شما ذخیره شد.");
   };
 
   // Unique species currently owned by the user for tailored fertilizer/pest advice
@@ -142,34 +148,35 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* 1. Google Account */}
+      {/* 1. User Name Card (No account login) */}
       <section className="rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <form onSubmit={handleSaveName} className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            {user?.avatar_url ? (
-              <img src={user.avatar_url} alt={user.full_name} className="h-12 w-12 rounded-2xl object-cover" />
-            ) : (
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
-                <UserCircle2 className="h-7 w-7" />
-              </div>
-            )}
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+              <UserCircle2 className="h-6 w-6" />
+            </div>
             <div>
-              <h2 className="text-sm font-bold text-slate-900">{user?.full_name || "کاربر مهمان"}</h2>
-              <p className="text-xs text-slate-500">{user?.email || "وارد نشده"}</p>
+              <h2 className="text-sm font-bold text-slate-900">سلام، {user?.full_name || "دوست عزیز"}</h2>
+              <p className="text-xs text-slate-500">می‌توانید نام خود را در اینجا ویرایش کنید</p>
             </div>
           </div>
 
-          {user && (
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder="نام شما..."
+              className="w-36 rounded-xl border border-slate-300 px-3 py-1.5 text-xs focus:border-emerald-600 focus:outline-none"
+            />
             <button
-              type="button"
-              onClick={handleLogout}
-              className="flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+              type="submit"
+              className="rounded-xl bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-800"
             >
-              <LogOut className="h-4 w-4" />
-              خروج
+              ذخیره نام
             </button>
-          )}
-        </div>
+          </div>
+        </form>
       </section>
 
       {/* 2. Select User's Plants + Watering Reminders */}
